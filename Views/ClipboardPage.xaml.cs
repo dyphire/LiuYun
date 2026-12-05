@@ -99,6 +99,7 @@ namespace LiuYun.Views
             {
                 try
                 {
+                    app.ActivateMainWindowForInteraction();
                     app.IsClipboardPinned = _isWindowPinned;
                     if (_isWindowPinned)
                     {
@@ -1451,6 +1452,33 @@ namespace LiuYun.Views
             }
         }
 
+        internal async void HandleNonActivatingNavigationKey(VirtualKey key)
+        {
+            if (!_isHostWindowVisible || _isLoading || _isSubmittingKeyboardSelection)
+            {
+                return;
+            }
+
+            switch (key)
+            {
+                case VirtualKey.Left:
+                    await SwitchListModeAsync(ClipboardListMode.History);
+                    break;
+                case VirtualKey.Right:
+                    await SwitchListModeAsync(ClipboardListMode.Favorite);
+                    break;
+                case VirtualKey.Down:
+                    MoveKeyboardSelection(1);
+                    break;
+                case VirtualKey.Up:
+                    MoveKeyboardSelection(-1);
+                    break;
+                case VirtualKey.Enter:
+                    await SubmitKeyboardSelectedItemAsync();
+                    break;
+            }
+        }
+
         private async Task SubmitKeyboardSelectedItemAsync()
         {
             if (_isSubmittingKeyboardSelection)
@@ -1481,8 +1509,22 @@ namespace LiuYun.Views
             }
         }
 
+        private void SearchBox_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            // Activate before XAML attempts to move keyboard focus into the search box.
+            if (App.Current is App app)
+            {
+                app.ActivateMainWindowForInteraction();
+            }
+        }
+
         private void OpenNavigationHubButton_Click(object sender, RoutedEventArgs e)
         {
+            if (App.Current is App app)
+            {
+                app.ActivateMainWindowForInteraction();
+            }
+
             bool isFavoriteMode = _currentListMode == ClipboardListMode.Favorite;
             Frame.Navigate(typeof(NavigationHubPage), isFavoriteMode);
         }

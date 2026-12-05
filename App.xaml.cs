@@ -7,15 +7,16 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel;
 using Windows.Graphics;
+using Windows.System;
 using Microsoft.UI.Xaml.Hosting;
 using WinRT.Interop;
 using LiuYun.Services;
+using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
 
 namespace LiuYun
 {
@@ -25,12 +26,14 @@ namespace LiuYun
         private DoubleTapHotKeyService? _doubleTapHotKeyService;
         private TrayIconService? _trayIconService;
         private ClipboardMonitorService? _clipboardMonitorService;
+        private NonActivatingWindowInputService? _nonActivatingInputService;
         private BackgroundTaskQueue? _backgroundTaskQueue;
         public MainWindow? m_window;
         public static LiuYun.Models.AllClipboardItems ClipboardModel { get; private set; } = new LiuYun.Models.AllClipboardItems();
         public event EventHandler? ClipboardDataReloading;
         public event EventHandler? ClipboardDataReplaced;
         private bool _isWindowHidden;
+        private bool _isNonActivatingWindowMode;
         private Visual? _rootVisual;
         private Compositor? _compositor;
         private bool _hasShownHotKeyFailure;
@@ -117,9 +120,16 @@ namespace LiuYun
             m_window = new MainWindow();
             m_window.Closed += (_, __) =>
             {
+                _nonActivatingInputService?.Dispose();
+                _nonActivatingInputService = null;
                 DisposeTrayIcon();
                 Exit();
             };
+            _nonActivatingInputService = new NonActivatingWindowInputService(
+                WindowNative.GetWindowHandle(m_window),
+                m_window.DispatcherQueue);
+            _nonActivatingInputService.NavigationKeyDown += HandleNonActivatingNavigationKey;
+            _nonActivatingInputService.OutsideClick += HandleNonActivatingOutsideClick;
             // Always start hidden by default; user can open via hotkey or tray icon.
             // For startup launches we already treat as silent. For non-startup launches
             // we also keep the window hidden and will show a brief tray notification.
@@ -440,11 +450,22 @@ namespace LiuYun
             for (int i = 0; i < 2; i++)
             {
                 await Task.Delay(i == 0 ? 60 : 140);
+                if (_isNonActivatingWindowMode || _isWindowHidden)
+                {
+                    return;
+                }
+
                 ShowWindow(hwnd, SW_SHOW);
                 SetForegroundWindow(hwnd);
                 SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
                 SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-                m_window.DispatcherQueue.TryEnqueue(() => m_window.Activate());
+                m_window.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!_isNonActivatingWindowMode && !_isWindowHidden)
+                    {
+                        m_window.Activate();
+                    }
+                });
             }
         }
 
@@ -680,7 +701,13 @@ namespace LiuYun
 
             if (_isWindowHidden)
             {
-                FireAndForget(ShowFromHiddenAsync(), nameof(ShowFromHiddenAsync));
+                FireAndForget(ShowFromHiddenAsync(activateWindow: true), nameof(ShowFromHiddenAsync));
+                return;
+            }
+
+            if (_isNonActivatingWindowMode)
+            {
+                ActivateMainWindowForInteraction();
                 return;
             }
 
@@ -711,7 +738,7 @@ namespace LiuYun
 
             if (_isWindowHidden)
             {
-                FireAndForget(ShowFromHiddenAsync(), nameof(ShowFromHiddenAsync));
+                FireAndForget(ShowFromHiddenAsync(activateWindow: false), nameof(ShowFromHiddenAsync));
             }
             else
             {
@@ -737,18 +764,25 @@ namespace LiuYun
             }
         }
 
-        private async Task ShowFromHiddenAsync()
+        private async Task ShowFromHiddenAsync(bool activateWindow)
         {
             if (m_window is null)
             {
                 return;
             }
 
+            _isNonActivatingWindowMode = !activateWindow;
+            m_window.SetNonActivatingMode(!activateWindow);
             PositionWindowForPopupShow();
             await PrepareClipboardHistoryLandingAsync();
             CaptureInvocationWindow();
-            await AnimateWindowAsync(true);
+            await AnimateWindowAsync(true, activateWindow);
             await EnsureVisibleWindowVisualStateAsync();
+
+            if (!activateWindow)
+            {
+                return;
+            }
 
             IntPtr hwnd = WindowNative.GetWindowHandle(m_window);
             if (GetForegroundWindow() != hwnd)
@@ -756,6 +790,68 @@ namespace LiuYun
                 await ForceActivateMainWindowAsync();
                 await EnsureVisibleWindowVisualStateAsync();
             }
+        }
+
+        public void ActivateMainWindowForInteraction()
+        {
+            if (m_window is null || !_isNonActivatingWindowMode)
+            {
+                return;
+            }
+
+            if (!m_window.DispatcherQueue.HasThreadAccess)
+            {
+                m_window.DispatcherQueue.TryEnqueue(ActivateMainWindowForInteraction);
+                return;
+            }
+
+            _isNonActivatingWindowMode = false;
+            m_window.SetNonActivatingMode(false);
+            UpdateNonActivatingInputState();
+            EnsureWindowOnTop();
+            m_window.Activate();
+        }
+
+        private void UpdateNonActivatingInputState()
+        {
+            if (!_isWindowHidden && _isNonActivatingWindowMode)
+            {
+                _nonActivatingInputService?.Start();
+            }
+            else
+            {
+                _nonActivatingInputService?.Stop();
+            }
+        }
+
+        private void HandleNonActivatingNavigationKey(VirtualKey key)
+        {
+            if (_isWindowHidden || !_isNonActivatingWindowMode || m_window is null)
+            {
+                return;
+            }
+
+            if (key == VirtualKey.Escape)
+            {
+                FireAndForget(AnimateWindowAsync(false), nameof(AnimateWindowAsync));
+                return;
+            }
+
+            m_window.HandleNonActivatingNavigationKey(key);
+        }
+
+        private void HandleNonActivatingOutsideClick()
+        {
+            if (_isWindowHidden ||
+                !_isNonActivatingWindowMode ||
+                IsClipboardPinned ||
+                !AutoHideOnDeactivate ||
+                Volatile.Read(ref _autoHideSuppressionCount) != 0)
+            {
+                return;
+            }
+
+            FireAndForget(AnimateWindowAsync(false), nameof(AnimateWindowAsync));
         }
 
         private async Task EnsureVisibleWindowVisualStateAsync()
@@ -1125,6 +1221,13 @@ namespace LiuYun
             if (!IsWindow(targetWindow))
             {
                 return false;
+            }
+
+            // Non-activating popup presentation deliberately leaves the invocation
+            // target in the foreground. Avoid toggling its Z-order and focus again.
+            if (GetForegroundWindow() == targetWindow && !IsIconic(targetWindow))
+            {
+                return true;
             }
 
             if (IsIconic(targetWindow))
@@ -1601,12 +1704,12 @@ namespace LiuYun
             _compositor = _rootVisual?.Compositor;
         }
 
-        private Task AnimateWindowAsync(bool isShowing)
+        private Task AnimateWindowAsync(bool isShowing, bool activateWindow = true)
         {
-            return RunOnWindowDispatcherAsync(() => AnimateWindowCoreAsync(isShowing));
+            return RunOnWindowDispatcherAsync(() => AnimateWindowCoreAsync(isShowing, activateWindow));
         }
 
-        private async Task AnimateWindowCoreAsync(bool isShowing)
+        private async Task AnimateWindowCoreAsync(bool isShowing, bool activateWindow)
         {
             if (m_window is null)
             {
@@ -1625,7 +1728,13 @@ namespace LiuYun
                 IntPtr hwnd = WindowNative.GetWindowHandle(m_window);
                 if (isShowing)
                 {
-                    ShowWindow(hwnd, SW_SHOW);
+                    _isNonActivatingWindowMode = !activateWindow;
+                    m_window.SetNonActivatingMode(!activateWindow);
+                    ShowWindow(hwnd, activateWindow ? SW_SHOW : SW_SHOWNOACTIVATE);
+                    if (!activateWindow)
+                    {
+                        EnsureWindowOnTop(activateWindow: false);
+                    }
                 }
 
                 if (_rootVisual is null || _compositor is null)
@@ -1633,9 +1742,12 @@ namespace LiuYun
                     if (!isShowing)
                     {
                         ShowWindow(hwnd, SW_HIDE);
+                        _isNonActivatingWindowMode = false;
+                        m_window.SetNonActivatingMode(false);
                     }
 
                     _isWindowHidden = !isShowing;
+                    UpdateNonActivatingInputState();
                     NotifyMainWindowVisibilityChanged(isShowing);
                     return;
                 }
@@ -1685,19 +1797,28 @@ namespace LiuYun
                 if (!isShowing)
                 {
                     ShowWindow(hwnd, SW_HIDE);
+                    _isNonActivatingWindowMode = false;
+                    m_window.SetNonActivatingMode(false);
                 }
 
                 _isWindowHidden = !isShowing;
+                UpdateNonActivatingInputState();
                 NotifyMainWindowVisibilityChanged(isShowing);
                 if (!isShowing)
                 {
                     ScheduleBackgroundMemoryTrim();
                 }
 
-                if (isShowing)
+                if (isShowing && activateWindow)
                 {
                     EnsureWindowOnTop();
-                    m_window.DispatcherQueue.TryEnqueue(() => m_window.Activate());
+                    m_window.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (!_isNonActivatingWindowMode && !_isWindowHidden)
+                        {
+                            m_window.Activate();
+                        }
+                    });
                 }
             }
             finally
@@ -1824,7 +1945,7 @@ namespace LiuYun
             }
         }
 
-        private void EnsureWindowOnTop()
+        private void EnsureWindowOnTop(bool activateWindow = true)
         {
             if (m_window is null)
             {
@@ -1832,9 +1953,18 @@ namespace LiuYun
             }
 
             IntPtr hwnd = WindowNative.GetWindowHandle(m_window);
-            SetForegroundWindow(hwnd);
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            uint flags = SWP_NOMOVE | SWP_NOSIZE;
+            if (activateWindow)
+            {
+                SetForegroundWindow(hwnd);
+            }
+            else
+            {
+                flags |= SWP_NOACTIVATE;
+            }
+
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
         }
 
         private void RestartApplication()
@@ -1901,6 +2031,8 @@ namespace LiuYun
         private void ExitApplicationCore()
         {
             ReleaseGlobalHotKey();
+            _nonActivatingInputService?.Dispose();
+            _nonActivatingInputService = null;
             DisposeTrayIcon();
             DisposeClipboardMonitor();
             DisposeClipboardModel();
@@ -2293,6 +2425,7 @@ namespace LiuYun
         }
 
         private const int SW_HIDE = 0;
+        private const int SW_SHOWNOACTIVATE = 4;
         private const int SW_SHOW = 5;
         private const int SW_RESTORE = 9;
         private const uint SWP_NOSIZE = 0x0001;

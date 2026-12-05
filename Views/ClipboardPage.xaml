@@ -415,6 +415,7 @@
                             HorizontalAlignment="Stretch"
                             PlaceholderText="Search"
                             QueryIcon="Find"
+                            PointerPressed="SearchBox_PointerPressed"
                             TextChanged="SearchBox_TextChanged"
                             VerticalAlignment="Center">
                 <AutoSuggestBox.Resources>

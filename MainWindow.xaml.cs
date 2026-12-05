@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using System.Threading.Tasks;
 using Windows.Graphics;
+using Windows.System;
 using WinRT;
 using LiuYun.Services;
 
@@ -46,6 +47,7 @@ namespace LiuYun
         private const double MaxWindowHeightDip = 620;
         private const int WindowHeightSafetyMarginPx = 8;
         private bool _isFreeDragMoving;
+        private bool _isNonActivatingMode;
         private uint _activeDragPointerId;
         private POINT _dragStartCursor;
         private PointInt32 _dragStartWindowPosition;
@@ -139,6 +141,13 @@ namespace LiuYun
             if (uMsg == WM_NCLBUTTONDBLCLK)
             {
                 return IntPtr.Zero;
+            }
+
+            if (uMsg == WM_MOUSEACTIVATE &&
+                _isNonActivatingMode &&
+                rootFrame.Content is LiuYun.Views.ClipboardPage)
+            {
+                return new IntPtr(MA_NOACTIVATE);
             }
 
             if (uMsg == WM_DPICHANGED || uMsg == WM_DISPLAYCHANGE)
@@ -351,6 +360,14 @@ namespace LiuYun
             }
         }
 
+        internal void HandleNonActivatingNavigationKey(VirtualKey key)
+        {
+            if (rootFrame.Content is LiuYun.Views.ClipboardPage clipboardPage)
+            {
+                clipboardPage.HandleNonActivatingNavigationKey(key);
+            }
+        }
+
         private void WindowDragHandle_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
             if (sender is not UIElement sourceElement ||
@@ -363,6 +380,11 @@ namespace LiuYun
             if (mode != PopupPlacementMode.FreeDrag && mode != PopupPlacementMode.FollowMouse)
             {
                 return;
+            }
+
+            if (App.Current is App app)
+            {
+                app.ActivateMainWindowForInteraction();
             }
 
             if (!TryGetCursorPos(out POINT cursorPoint) || !TryGetCurrentAppWindow(out AppWindow appWindow))
@@ -548,6 +570,10 @@ namespace LiuYun
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (App.Current is App app)
+            {
+                app.ActivateMainWindowForInteraction();
+            }
             NavigateRoot(typeof(LiuYun.Views.SettingsPage));
         }
 
@@ -725,14 +751,18 @@ namespace LiuYun
         private const int WS_MAXIMIZEBOX = 0x00010000;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_APPWINDOW = 0x00040000;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int SWP_NOSIZE = 0x0001;
         private const int SWP_NOMOVE = 0x0002;
         private const int SWP_NOZORDER = 0x0004;
+        private const int SWP_NOACTIVATE = 0x0010;
         private const int SWP_FRAMECHANGED = 0x0020;
 
         private const int WM_DPICHANGED = 0x02E0;
         private const int WM_DISPLAYCHANGE = 0x007E;
         private const int WM_NCLBUTTONDBLCLK = 0x00A3;
+        private const int WM_MOUSEACTIVATE = 0x0021;
+        private const int MA_NOACTIVATE = 3;
 
         private delegate IntPtr SUBCLASSPROC(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, IntPtr uIdSubclass, IntPtr dwRefData);
 
@@ -791,6 +821,30 @@ namespace LiuYun
                 SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
         }
 
+        internal void SetNonActivatingMode(bool enable)
+        {
+            IntPtr hWnd = _hWnd != IntPtr.Zero
+                ? _hWnd
+                : WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if (hWnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            _isNonActivatingMode = enable;
+            int exStyle = GetWindowLong(hWnd, GWL_EXSTYLE);
+            int desiredStyle = enable
+                ? exStyle | WS_EX_NOACTIVATE
+                : exStyle & ~WS_EX_NOACTIVATE;
+
+            if (desiredStyle != exStyle)
+            {
+                SetWindowLong(hWnd, GWL_EXSTYLE, desiredStyle);
+                SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,
+                    SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
+        }
+
         // Make the window top-most or restore normal z-order
         public void SetTopMost(bool topMost)
         {
@@ -799,6 +853,10 @@ namespace LiuYun
                 IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
                 IntPtr insertAfter = topMost ? new IntPtr(-1) : new IntPtr(-2);
                 uint flags = (uint)(SWP_NOSIZE | SWP_NOMOVE);
+                if (_isNonActivatingMode)
+                {
+                    flags |= SWP_NOACTIVATE;
+                }
                 SetWindowPos(hWnd, insertAfter, 0, 0, 0, 0, flags);
             }
             catch
