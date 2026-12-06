@@ -199,7 +199,9 @@
                                         MinHeight="82"
                                         VerticalAlignment="Top"
                                         Tag="{x:Bind}"
-                                        Tapped="ClipboardCard_Tapped">
+                                        Tapped="ClipboardCard_Tapped"
+                                        PointerEntered="ClipboardCard_PointerEntered"
+                                        PointerExited="ClipboardCard_PointerExited">
                                     <Border.RenderTransform>
                                         <TranslateTransform X="0"/>
                                     </Border.RenderTransform>
@@ -301,17 +303,19 @@
                                                     <TextBlock Text="{x:Bind ContentPreviewTitle}"
                                                                FontWeight="SemiBold"
                                                                FontSize="13"
+                                                               MaxLines="1"
                                                                TextTrimming="CharacterEllipsis"
                                                                Visibility="{x:Bind ContentPreviewTitleVisibility}"/>
                                                     <TextBlock Text="{x:Bind ContentPreviewSubtitle}"
                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                                FontSize="11"
+                                                               MaxLines="1"
                                                                TextTrimming="CharacterEllipsis"
                                                                Visibility="{x:Bind ContentPreviewSubtitleVisibility}"/>
                                                     <TextBlock Text="{x:Bind ContentPreviewBody}"
                                                                FontSize="12"
                                                                TextWrapping="Wrap"
-                                                               MaxLines="2"
+                                                               MaxLines="3"
                                                                TextTrimming="CharacterEllipsis"
                                                                Visibility="{x:Bind ContentPreviewBodyVisibility}"/>
                                                 </StackPanel>

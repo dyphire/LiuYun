@@ -317,6 +317,85 @@ namespace LiuYun.Models
         public string ContentPanelBackground => IsKeyboardSelected ? "#22FFFFFF" : "#15000000";
         public Thickness ContentPanelBorderThickness => new Thickness(1);
 
+        // 完整内容预览，用于悬停 ToolTip
+        public string FullContentPreview
+        {
+            get
+            {
+                if (IsImage)
+                {
+                    return $"图片: {ImagePath}";
+                }
+
+                var text = TextContent;
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    return string.Empty;
+                }
+
+                // 限制 ToolTip 显示长度，避免过长
+                const int maxLength = 2000;
+                if (text.Length > maxLength)
+                {
+                    return text.Substring(0, maxLength) + "\n\n... (内容过长，已截断)";
+                }
+
+                return text;
+            }
+        }
+
+        // 判断文本是否被截断（需要显示预览）
+        public bool IsTextTruncated
+        {
+            get
+            {
+                if (!IsText || string.IsNullOrWhiteSpace(TextContent))
+                {
+                    return false;
+                }
+
+                // 简单判断：如果文本包含换行或长度超过一定值，可能被截断
+                // 实际截断取决于显示区域，这里用启发式方法
+                var text = TextContent;
+                return text.Contains('\n') || text.Contains('\r') || text.Length > 100;
+            }
+        }
+
+        // 用于预览的原始图片（不压缩）
+        private BitmapImage? _fullImageSource;
+        public BitmapImage? FullImageSource
+        {
+            get
+            {
+                if (_fullImageSource != null)
+                {
+                    return _fullImageSource;
+                }
+
+                if (ContentType != ClipboardContentType.Image ||
+                    string.IsNullOrEmpty(ImagePath) ||
+                    !System.IO.File.Exists(ImagePath))
+                {
+                    return null;
+                }
+
+                try
+                {
+                    // 加载原始图片，不限制 DecodePixelWidth
+                    _fullImageSource = new BitmapImage
+                    {
+                        CreateOptions = BitmapCreateOptions.IgnoreImageCache,
+                        UriSource = new Uri(ImagePath)
+                    };
+                    return _fullImageSource;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
         public void ClearImageCache()
         {
             if (_weakImageSource != null &&

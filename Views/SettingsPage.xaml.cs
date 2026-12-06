@@ -225,6 +225,7 @@ namespace LiuYun.Views
             LoadPopupPlacementMode();
             RefreshDataStorageCardState();
             RefreshMonitoringState();
+            RefreshExcludedAppsList();
             AttachUpdateBannerSubscription();
             UpdateBannerService.EnsureStartupCheckStarted(currentVersion);
             ApplyUpdateBannerState(UpdateBannerService.GetSnapshot());
@@ -1015,7 +1016,39 @@ namespace LiuYun.Views
             }
         }
 
-        
+        private void RefreshExcludedAppsList()
+        {
+            var items = ExcludedAppsConfigService.GetExcludedApps();
+            ExcludedAppsListView.ItemsSource = items;
+        }
+
+        private void AddExcludedAppButton_Click(object sender, RoutedEventArgs e)
+        {
+            string pattern = ExcludedAppPatternTextBox.Text?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(pattern))
+            {
+                return;
+            }
+
+            string name = ProcessInfoHelper.GetAppNameFromPath(pattern) ?? pattern;
+            if (ExcludedAppsConfigService.AddExcludedApp(name, pattern))
+            {
+                ExcludedAppPatternTextBox.Text = string.Empty;
+                RefreshExcludedAppsList();
+            }
+        }
+
+        private void RemoveExcludedAppButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is string pattern)
+            {
+                if (ExcludedAppsConfigService.RemoveExcludedApp(pattern))
+                {
+                    RefreshExcludedAppsList();
+                }
+            }
+        }
+
         private void LoadPopupPlacementMode()
         {
             _isLoadingPopupPlacement = true;

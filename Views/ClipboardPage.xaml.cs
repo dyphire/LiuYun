@@ -1,6 +1,8 @@
 ﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -1758,6 +1760,107 @@ namespace LiuYun.Views
                     _isSubmittingKeyboardSelection = false;
                 }
             }
+        }
+
+        private void ClipboardCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is not Border border || border.Tag is not ClipboardItem item)
+            {
+                return;
+            }
+
+            // 检查是否已创建 ToolTip（缓存）
+            var existingToolTip = ToolTipService.GetToolTip(border) as ToolTip;
+            if (existingToolTip != null)
+            {
+                // 已存在，直接返回（WinUI 会自动显示）
+                return;
+            }
+
+            // 图片条目：始终显示预览
+            if (item.IsImage)
+            {
+                var fullImage = item.FullImageSource;
+                if (fullImage == null)
+                {
+                    return;
+                }
+
+                // 创建图片预览 ToolTip
+                var toolTip = new ToolTip
+                {
+                    Placement = PlacementMode.Mouse,
+                    MaxWidth = 320,
+                    MaxHeight = 320
+                };
+
+                var image = new Image
+                {
+                    Source = fullImage,
+                    Stretch = Stretch.Uniform,
+                    MaxWidth = 300,
+                    MaxHeight = 280
+                };
+
+                var panel = new StackPanel
+                {
+                    Spacing = 6,
+                    Padding = new Thickness(6)
+                };
+                panel.Children.Add(image);
+
+                // 添加图片信息
+                var infoText = new TextBlock
+                {
+                    Text = Path.GetFileName(item.ImagePath),
+                    FontSize = 10,
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 300,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                panel.Children.Add(infoText);
+
+                toolTip.Content = panel;
+                ToolTipService.SetToolTip(border, toolTip);
+                return;
+            }
+
+            // 文本条目：只有被截断时才显示预览
+            if (!item.IsTextTruncated)
+            {
+                // 文本完整显示，不需要预览
+                ToolTipService.SetToolTip(border, null);
+                return;
+            }
+
+            // 创建文本预览 ToolTip
+            var textToolTip = new ToolTip
+            {
+                Placement = PlacementMode.Mouse,
+                MaxWidth = 400,
+                MaxHeight = 400
+            };
+
+            var textBlock = new TextBlock
+            {
+                Text = item.FullContentPreview,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 380,
+                FontSize = 12,
+                Padding = new Thickness(8)
+            };
+            textToolTip.Content = textBlock;
+            ToolTipService.SetToolTip(border, textToolTip);
+        }
+
+        private void ClipboardCard_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            // 可选：鼠标离开时清除 ToolTip 释放资源
+            // if (sender is Border border)
+            // {
+            //     ToolTipService.SetToolTip(border, null);
+            // }
         }
 
         private void Page_Tapped(object sender, TappedRoutedEventArgs e)

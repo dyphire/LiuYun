@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -19,6 +20,12 @@ namespace LiuYun.Services
 {
     public class ClipboardMonitorService : IDisposable
     {
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
         private enum ImageSaveResult
         {
             Saved,
@@ -348,6 +355,14 @@ namespace LiuYun.Services
             if (clipboardModel == null)
             {
                 LogDiag($"DROP_NO_MODEL|capture={captureId}");
+                return;
+            }
+
+            // 检查剪贴板所有者是否在排除列表中
+            string? ownerProcessPath = ProcessInfoHelper.GetClipboardOwnerProcessPath();
+            if (ExcludedAppsConfigService.IsExcluded(ownerProcessPath))
+            {
+                LogDiag($"DROP_EXCLUDED_APP|capture={captureId}|path={ownerProcessPath}");
                 return;
             }
 
