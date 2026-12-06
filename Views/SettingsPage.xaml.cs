@@ -34,6 +34,7 @@ namespace LiuYun.Views
         private bool _isDataOperationRunning;
         private bool _isLoadingPopupPlacement;
         private bool _isSectionTransitionRunning;
+        private bool _isLoadingMonitoringSetting;
         private string? _captureLastModifierKey;
         private DateTime _captureLastModifierReleaseUtc = DateTime.MinValue;
         private WinVHotkeyCaptureService? _winVCaptureService;
@@ -86,9 +87,9 @@ namespace LiuYun.Views
                 bool shouldExpand = content.Visibility != Visibility.Visible;
                 if (shouldExpand && string.Equals(segments[0], nameof(StartupSectionContent), StringComparison.Ordinal))
                 {
-                    await CollapseSectionIfVisibleAsync(nameof(ExitSectionContent), nameof(ExitSectionChevron));
+                    await CollapseSectionIfVisibleAsync(nameof(MonitoringSectionContent), nameof(MonitoringSectionChevron));
                 }
-                else if (shouldExpand && string.Equals(segments[0], nameof(ExitSectionContent), StringComparison.Ordinal))
+                else if (shouldExpand && string.Equals(segments[0], nameof(MonitoringSectionContent), StringComparison.Ordinal))
                 {
                     await CollapseSectionIfVisibleAsync(nameof(StartupSectionContent), nameof(StartupSectionChevron));
                 }
@@ -223,6 +224,7 @@ namespace LiuYun.Views
             LoadClipboardImageCleanupSetting();
             LoadPopupPlacementMode();
             RefreshDataStorageCardState();
+            RefreshMonitoringState();
             AttachUpdateBannerSubscription();
             UpdateBannerService.EnsureStartupCheckStarted(currentVersion);
             ApplyUpdateBannerState(UpdateBannerService.GetSnapshot());
@@ -972,14 +974,48 @@ namespace LiuYun.Views
             });
         }
 
-        private void ExitButton_Click(object sender, RoutedEventArgs e)
+        private void RefreshMonitoringState()
         {
-            if (Application.Current is App app)
+            bool isEnabled = ClipboardMonitorConfigService.IsEnabled();
+            MonitoringStatusText.Text = isEnabled ? "剪贴板监听已启用" : "剪贴板监听已禁用";
+            MonitoringToggleButton.Content = isEnabled ? "禁用监听" : "启用监听";
+        }
+
+        private void MonitoringToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isLoadingMonitoringSetting)
             {
-                app.ExitApplication();
+                return;
+            }
+
+            _isLoadingMonitoringSetting = true;
+            try
+            {
+                bool currentState = ClipboardMonitorConfigService.IsEnabled();
+                bool newState = !currentState;
+
+                if (ClipboardMonitorConfigService.SetEnabled(newState))
+                {
+                    if (Application.Current is App app)
+                    {
+                        app.SetClipboardMonitoringEnabled(newState);
+                    }
+
+                    MonitoringStatusText.Text = newState ? "剪贴板监听已启用" : "剪贴板监听已禁用";
+                    MonitoringToggleButton.Content = newState ? "禁用监听" : "启用监听";
+                }
+                else
+                {
+                    MonitoringStatusText.Text = "保存设置失败";
+                }
+            }
+            finally
+            {
+                _isLoadingMonitoringSetting = false;
             }
         }
 
+        
         private void LoadPopupPlacementMode()
         {
             _isLoadingPopupPlacement = true;

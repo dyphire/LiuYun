@@ -307,7 +307,7 @@
                         <Button Grid.Row="0"
                                 Style="{StaticResource SectionHeaderButtonStyle}"
                                 Click="SectionToggleButton_Click"
-                                Tag="ExitSectionContent|ExitSectionChevron">
+                                Tag="MonitoringSectionContent|MonitoringSectionChevron">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -315,17 +315,17 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0"
                                            Style="{StaticResource SectionHeaderTitleStyle}"
-                                           Text="退出应用"
+                                           Text="剪贴板监听"
                                            VerticalAlignment="Center"/>
                                 <FontIcon Grid.Column="1"
-                                          x:Name="ExitSectionChevron"
+                                          x:Name="MonitoringSectionChevron"
                                           Glyph="&#xE70D;"
                                           Style="{StaticResource SectionChevronIconStyle}"/>
                             </Grid>
                         </Button>
 
                         <Grid Grid.Row="1"
-                              x:Name="ExitSectionContent"
+                              x:Name="MonitoringSectionContent"
                               Visibility="Collapsed"
                               Margin="0,6,0,0"
                               RowSpacing="8">
@@ -335,16 +335,18 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0"
-                                       Text="完全关闭 LiuYun（包括托盘图标）。"
+                                       x:Name="MonitoringStatusText"
+                                       Text="正在加载..."
                                        FontSize="11"
                                        MaxLines="3"
                                        TextWrapping="Wrap"
-                                       VerticalAlignment="Center"
-                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                       VerticalAlignment="Center"/>
 
                             <Button Grid.Row="1"
-                                    Content="退出应用"
-                                    Click="ExitButton_Click"
+                                    x:Name="MonitoringToggleButton"
+                                    Content="开启监听"
+                                    Click="MonitoringToggleButton_Click"
                                     HorizontalAlignment="Stretch"
                                     Padding="0,6"/>
                         </Grid>

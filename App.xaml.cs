@@ -544,6 +544,20 @@ namespace LiuYun
                         Debug.WriteLine($"Open settings failed: {ex}");
                     }
                 };
+                service.ToggleMonitoringRequested += (_, __) =>
+                {
+                    try
+                    {
+                        bool currentState = ClipboardMonitorConfigService.IsEnabled();
+                        bool newState = !currentState;
+                        SetClipboardMonitoringEnabled(newState);
+                        service.SetMonitoringChecked(newState);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Toggle monitoring failed: {ex}");
+                    }
+                };
 
                 // Initialize checked state from StartupService
                 try
@@ -555,6 +569,17 @@ namespace LiuYun
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"Failed to query startup state: {ex}");
+                }
+
+                // Initialize monitoring checked state
+                try
+                {
+                    bool monitoringEnabled = ClipboardMonitorConfigService.IsEnabled();
+                    service.SetMonitoringChecked(monitoringEnabled);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Failed to query monitoring state: {ex}");
                 }
 
                 _trayIconService = service;
@@ -2138,11 +2163,43 @@ namespace LiuYun
             try
             {
                 _clipboardMonitorService = new ClipboardMonitorService(m_window.DispatcherQueue);
+
+                // 根据配置设置初始监听状态
+                bool monitoringEnabled = ClipboardMonitorConfigService.IsEnabled();
+                _clipboardMonitorService.IsMonitoringEnabled = monitoringEnabled;
+
                 _clipboardMonitorService.Initialize(ClipboardModel);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"Clipboard monitor initialization failed: {ex}");
+            }
+        }
+
+        /// <summary>
+        /// 设置剪贴板监听是否启用
+        /// </summary>
+        public void SetClipboardMonitoringEnabled(bool enabled)
+        {
+            try
+            {
+                // 保存配置
+                ClipboardMonitorConfigService.SetEnabled(enabled);
+
+                // 应用到服务
+                if (_clipboardMonitorService != null)
+                {
+                    _clipboardMonitorService.IsMonitoringEnabled = enabled;
+                }
+
+                // 更新托盘菜单状态
+                _trayIconService?.SetMonitoringChecked(enabled);
+
+                Debug.WriteLine($"Clipboard monitoring set to: {enabled}");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to set clipboard monitoring: {ex}");
             }
         }
 

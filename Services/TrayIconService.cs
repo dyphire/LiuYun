@@ -34,6 +34,7 @@ namespace LiuYun.Services
         private const int CommandToggleStartup = 1003;
         private const int CommandClearHistory = 1004;
         private const int CommandOpenSettings = 1005;
+        private const int CommandToggleMonitoring = 1006;
 
         private readonly IntPtr _windowHandle;
         private readonly ushort _iconId;
@@ -45,12 +46,14 @@ namespace LiuYun.Services
         private IntPtr _menuHandle;
         private bool _disposed;
         private bool _startupChecked;
+        private bool _monitoringChecked = true;
 
         public event EventHandler? ShowRequested;
         public event EventHandler? ExitRequested;
         public event EventHandler? ToggleStartupRequested;
         public event EventHandler? ClearHistoryRequested;
         public event EventHandler? OpenSettingsRequested;
+        public event EventHandler? ToggleMonitoringRequested;
 
         public TrayIconService(IntPtr windowHandle)
         {
@@ -140,6 +143,8 @@ namespace LiuYun.Services
 
             _menuHandle = CreatePopupMenu();
             uint startupFlags = _startupChecked ? MF_CHECKED : 0u;
+            uint monitoringFlags = _monitoringChecked ? MF_CHECKED : 0u;
+            AppendMenu(_menuHandle, monitoringFlags, CommandToggleMonitoring, "剪贴板监听");
             AppendMenu(_menuHandle, startupFlags, CommandToggleStartup, "开机自启动");
             AppendMenu(_menuHandle, 0, CommandClearHistory, "清空历史记录");
             AppendMenu(_menuHandle, 0, CommandOpenSettings, "设置");
@@ -176,6 +181,10 @@ namespace LiuYun.Services
             {
                 OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
             }
+            else if (commandId == CommandToggleMonitoring)
+            {
+                ToggleMonitoringRequested?.Invoke(this, EventArgs.Empty);
+            }
 
             // Destroy the menu after use to ensure next open reflects current state
             if (_menuHandle != IntPtr.Zero)
@@ -188,6 +197,11 @@ namespace LiuYun.Services
         public void SetStartupChecked(bool isChecked)
         {
             _startupChecked = isChecked;
+        }
+
+        public void SetMonitoringChecked(bool isChecked)
+        {
+            _monitoringChecked = isChecked;
         }
 
         public void ShowInfoTip(string title, string message)

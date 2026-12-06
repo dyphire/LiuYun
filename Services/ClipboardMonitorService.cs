@@ -37,6 +37,7 @@ namespace LiuYun.Services
         private readonly DispatcherQueue _dispatcherQueue;
         private AllClipboardItems? _clipboardModel;
         private int _disposed = 0;
+        private int _isMonitoringEnabled = 1;
         private const int MaxHistoryItems = 999;
         private const int MaxTextSizeBytes = 512 * 1024;
         private const int MaxImageSizeBytes = 20 * 1024 * 1024;
@@ -179,10 +180,59 @@ namespace LiuYun.Services
             return currentView;
         }
 
+        /// <summary>
+        /// 获取或设置剪贴板监听是否启用
+        /// </summary>
+        public bool IsMonitoringEnabled
+        {
+            get => Interlocked.CompareExchange(ref _isMonitoringEnabled, 0, 0) == 1;
+            set
+            {
+                if (value)
+                {
+                    StartMonitoring();
+                }
+                else
+                {
+                    StopMonitoring();
+                }
+            }
+        }
+
+        /// <summary>
+        /// 启动剪贴板监听
+        /// </summary>
+        public void StartMonitoring()
+        {
+            if (Interlocked.CompareExchange(ref _disposed, 0, 0) == 1)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref _isMonitoringEnabled, 1) == 0)
+            {
+                Clipboard.ContentChanged += Clipboard_ContentChanged;
+            }
+        }
+
+        /// <summary>
+        /// 停止剪贴板监听
+        /// </summary>
+        public void StopMonitoring()
+        {
+            if (Interlocked.Exchange(ref _isMonitoringEnabled, 0) == 1)
+            {
+                Clipboard.ContentChanged -= Clipboard_ContentChanged;
+            }
+        }
+
         public void Initialize(AllClipboardItems clipboardModel)
         {
             _clipboardModel = clipboardModel;
-            Clipboard.ContentChanged += Clipboard_ContentChanged;
+            if (IsMonitoringEnabled)
+            {
+                Clipboard.ContentChanged += Clipboard_ContentChanged;
+            }
             _ = TryRunClipboardImageCleanupAsync(force: true);
         }
 
@@ -225,7 +275,10 @@ namespace LiuYun.Services
 
             try
             {
-                Clipboard.ContentChanged -= Clipboard_ContentChanged;
+                if (IsMonitoringEnabled)
+                {
+                    Clipboard.ContentChanged -= Clipboard_ContentChanged;
+                }
             }
             catch (Exception ex)
             {
