@@ -2,6 +2,9 @@ name: Release
 
 on:
   push:
+    branches: [main]
+    paths:
+      - 'LiuYun.csproj'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -12,7 +15,52 @@ on:
         type: string
 
 jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    outputs:
+      version_changed: ${{ steps.check.outputs.version_changed }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check version change
+        id: check
+        run: |
+          # 获取当前版本
+          CURRENT_VERSION=$(grep -oP '<Version>\K[^<]+' LiuYun.csproj)
+          echo "Current version: $CURRENT_VERSION"
+
+          # 获取上一个提交的版本
+          git checkout HEAD~1 LiuYun.csproj 2>/dev/null || true
+          PREV_VERSION=$(grep -oP '<Version>\K[^<]+' LiuYun.csproj 2>/dev/null || echo "")
+          git checkout HEAD LiuYun.csproj 2>/dev/null || true
+
+          echo "Previous version: $PREV_VERSION"
+
+          if [ "$CURRENT_VERSION" != "$PREV_VERSION" ] && [ -n "$CURRENT_VERSION" ]; then
+            echo "Version changed from $PREV_VERSION to $CURRENT_VERSION"
+            echo "version_changed=true" >> $GITHUB_OUTPUT
+            echo "version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+          else
+            echo "Version unchanged"
+            echo "version_changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create tag
+        if: steps.check.outputs.version_changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${{ steps.check.outputs.version }}" -m "Release v${{ steps.check.outputs.version }}"
+          git push origin "v${{ steps.check.outputs.version }}"
+
   build:
+    needs: check-version
+    if: always() && (needs.check-version.outputs.version_changed == 'true' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     permissions:
       contents: write
@@ -46,8 +94,15 @@ jobs:
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             $version = '${{ inputs.version }}'
-          } else {
+          } elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -like 'refs/tags/*') {
             $version = $env:GITHUB_REF -replace 'refs/tags/v', ''
+          } else {
+            # 从 check-version job 获取版本
+            $version = '${{ needs.check-version.outputs.version }}'
+            if (-not $version) {
+              # 从 csproj 读取
+              $version = (Select-String -Path LiuYun.csproj -Pattern '<Version>(.+?)</Version>').Matches[0].Groups[1].Value
+            }
           }
           Write-Host "Release version: $version"
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding ascii -Append
