@@ -910,7 +910,7 @@
                                        VerticalAlignment="Center"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <HyperlinkButton Content="相关链接"
-                                             NavigateUri="https://losst.net/archives/39/"
+                                             NavigateUri="https://github.com/dyphire/LiuYun/releases"
                                              Padding="0"
                                              VerticalAlignment="Center"/>
                         </StackPanel>
@@ -922,7 +922,7 @@
                                        VerticalAlignment="Center"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <HyperlinkButton Content="GitHub链接"
-                                             NavigateUri="https://github.com/xiuxiu733/LiuYun/"
+                                             NavigateUri="https://github.com/dyphire/LiuYun/"
                                              Padding="0"
                                              VerticalAlignment="Center"/>
                         </StackPanel>

@@ -21,7 +21,7 @@ namespace LiuYun.Services
 
     public static class UpdateBannerService
     {
-        public const string ManualDownloadUrl = "https://github.com/xiuxiu733/LiuYun/releases";
+        public const string ManualDownloadUrl = "https://github.com/dyphire/LiuYun/releases";
 
         private static readonly object StateLock = new();
         private static readonly SemaphoreSlim UpdateOperationLock = new(1, 1);
